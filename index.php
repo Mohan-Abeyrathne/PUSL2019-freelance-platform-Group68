@@ -1,4 +1,5 @@
 <?php
+
 include "config/db.php";
 include "includes/header.php";
 
@@ -125,8 +126,8 @@ if ($revRes && mysqli_num_rows($revRes) > 0) {
                 </p>
                 <div class="d-flex flex-wrap gap-2">
                     <?php if (isset($_SESSION["user_id"])) { ?>
-                        <a href="projects.php" class="btn btn-primary btn-lg px-4">Explore Projects</a>
-                        <a href="services.php" class="btn btn-outline-light btn-lg px-4">Browse AI Services</a>
+                        <a href="modules/projects.php" class="btn btn-primary btn-lg px-4">Explore Projects</a>
+                        <a href="modules/freelancers.php" class="btn btn-outline-light btn-lg px-4">Browse AI Services</a>
                     <?php } else { ?>
                         <a href="register.php" class="btn btn-primary btn-lg px-4">Get Started</a>
                         <a href="login.php" class="btn btn-outline-light btn-lg px-4">Sign In</a>
@@ -281,7 +282,7 @@ if ($revRes && mysqli_num_rows($revRes) > 0) {
 
                             <div class="mt-auto d-flex justify-content-between align-items-center pt-2">
                                 <span class="badge <?php echo $availClass; ?>"><?php echo htmlspecialchars($avail); ?></span>
-                                <a href="freelancers.php" class="btn btn-sm btn-outline-dark">View Profile</a>
+                                <a href="modules/freelancers.php" class="btn btn-sm btn-outline-dark">View Profile</a>
                             </div>
                         </div>
                     </div>
@@ -302,7 +303,7 @@ if ($revRes && mysqli_num_rows($revRes) > 0) {
             <h2 class="h4 fw-bold mb-1">Current Open Projects</h2>
             <p class="text-muted small mb-0">Latest client opportunities ready for proposals</p>
         </div>
-        <a href="projects.php" class="btn btn-sm btn-outline-primary">View All Projects</a>
+        <a href="modules/projects.php" class="btn btn-sm btn-outline-primary">View All Projects</a>
     </div>
 
     <div class="row g-3">
@@ -325,7 +326,7 @@ if ($revRes && mysqli_num_rows($revRes) > 0) {
 
                             <div class="mt-auto pt-2 border-top d-flex justify-content-between align-items-center small text-muted">
                                 <span>Deadline: <?php echo htmlspecialchars((string) $proj["deadline"]); ?></span>
-                                <a href="projects.php" class="text-decoration-none fw-medium">Details &rarr;</a>
+                                <a href="modules/projects.php" class="text-decoration-none fw-medium">Details &rarr;</a>
                             </div>
                         </div>
                     </div>

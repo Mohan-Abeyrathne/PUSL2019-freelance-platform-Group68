@@ -110,9 +110,9 @@ section.border-top {
 
 </head>
 <body class="bg-light d-flex flex-column min-vh-100">
-<nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm">
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm py-3.5">
     <div class="container">
-        <a class="navbar-brand fw-semibold" href="<?php echo htmlspecialchars($basePath, ENT_QUOTES, "UTF-8"); ?>index.php">AI Freelance.com</a>
+        <a class="navbar-brand fw-bold fs-3" href="<?php echo htmlspecialchars($basePath, ENT_QUOTES, "UTF-8"); ?>index.php">AI Freelance.com</a>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
             <span class="navbar-toggler-icon"></span>
         </button>
@@ -163,7 +163,15 @@ section.border-top {
             </a>
         <?php } ?>
 
-        <a href="<?php echo htmlspecialchars($basePath, ENT_QUOTES, "UTF-8"); ?>logout.php" class="btn btn-outline-danger btn-sm">Logout</a>
+    <?php if ($isLoggedIn) { ?>
+        <?php if (in_array($currentRole, array("Client", "Manager", "Admin"), true)) { ?>
+            <a href="<?php echo htmlspecialchars($basePath, ENT_QUOTES, "UTF-8"); ?>modules/profile.php" class="btn btn-sm btn-outline-light">
+                Edit Profile
+            </a>
+        <?php } ?>
+            <a href="<?php echo htmlspecialchars($basePath, ENT_QUOTES, "UTF-8"); ?>logout.php" class="btn btn-outline-danger btn-sm">Logout</a>
+
+    <?php } ?>
     <?php } else { ?>
         <a href="<?php echo htmlspecialchars($basePath, ENT_QUOTES, "UTF-8"); ?>login.php" class="btn btn-outline-light btn-sm">Login</a>
         <a href="<?php echo htmlspecialchars($basePath, ENT_QUOTES, "UTF-8"); ?>register.php" class="btn btn-primary btn-sm">Register</a>

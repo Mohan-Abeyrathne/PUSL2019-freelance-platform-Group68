@@ -740,7 +740,7 @@ try {
     }
     ?>
 
-    <!-- Workspace Header -->
+<!-- Workspace Header -->
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-body p-4">
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
@@ -750,13 +750,18 @@ try {
                         <span class="badge <?php echo $availBadgeClass; ?>"><?php echo e($currentAvailability); ?></span>
                         <span class="badge <?php echo $ratingBadgeClass; ?>"><?php echo $ratingText; ?></span>
                     </div>
+                    
                     <?php if ($freelancerProfile) { ?>
                         <div class="text-muted">
                             <span class="fw-semibold text-dark"><?php echo e($freelancerProfile["full_name"]); ?></span>
                             &middot; <?php echo e($freelancerProfile["email"]); ?>
                         </div>
+                        
                     <?php } ?>
                 </div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <a href="profile.php" class="btn btn-sm btn-primary">Edit Account</a>
+                    </div>
             </div>
         </div>
     </div>
