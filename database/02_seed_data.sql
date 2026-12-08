@@ -4,7 +4,7 @@ USE ai_freelance_platform;
 
 -- 1. USERS
 INSERT INTO users (full_name, email, password_hash, phone, role, account_status) VALUES
-('Nimal Perera', 'nimal.perera@aihub.lk', '$2y$10$demo_hash_01', '+94771000001', 'Freelancer', 'Active'),
+('Nimal Perera', 'nimal@mail.lk', '123', '+94771000001', 'Freelancer', 'Active'),
 ('Kavindi Silva', 'kavindi.silva@aihub.lk', '$2y$10$demo_hash_02', '+94771000002', 'Freelancer', 'Active'),
 ('Roshan Fernando', 'roshan.fernando@aihub.lk', '$2y$10$demo_hash_03', '+94771000003', 'Freelancer', 'Active'),
 ('Tharushi Jayawardena', 'tharushi.j@aihub.lk', '$2y$10$demo_hash_04', '+94771000004', 'Freelancer', 'Active'),
@@ -25,8 +25,8 @@ INSERT INTO users (full_name, email, password_hash, phone, role, account_status)
 ('Southern Agro Tech', 'data@southernagro.lk', '$2y$10$demo_hash_19', '+94912000019', 'Client', 'Active'),
 ('Metro Media Digital', 'innovation@metromedia.lk', '$2y$10$demo_hash_20', '+94112000020', 'Client', 'Active'),
 ('Admin Samadhi', 'admin.samadhi@aihub.lk', '$2y$10$demo_hash_21', '+94771000021', 'Admin', 'Active'),
-('Admin Ravindu', 'admin.ravindu@aihub.lk', '$2y$10$demo_hash_22', '+94771000022', 'Admin', 'Active'),
-('Manager Nadeesha', 'manager.nadeesha@aihub.lk', '$2y$10$demo_hash_23', '+94771000023', 'Manager', 'Active');
+('Admin Ravindu', 'admin@mail.lk', '123', '+94771000022', 'Admin', 'Active'),
+('Manager Nadeesha', 'manager@mail.lk', '123', '+94771000023', 'Manager', 'Active');
 
 -- 2. FREELANCERS
 INSERT INTO freelancers (freelancer_id, headline, bio, hourly_rate, experience_years, availability_status) VALUES
