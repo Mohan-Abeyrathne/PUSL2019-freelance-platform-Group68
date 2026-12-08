@@ -562,3 +562,216 @@ foreach ($completedAssignmentsAll as $cAsg) {
 
 
 
+    <?php } else { ?>
+        <!-- Completed Projects for Reviews -->
+        <div class="mb-4">
+            <h2 class="h5 pb-2 mb-3 border-bottom">
+                Completed Projects for Reviews
+                <span class="badge bg-primary ms-1"><?php echo count($pendingReviewAssignments); ?></span>
+            </h2>
+
+            <?php if (empty($pendingReviewAssignments)) { ?>
+                <p class="text-muted small mb-0">No pending completed projects left to review.</p>
+            <?php } else { ?>
+                <div class="row g-3">
+                    <?php foreach ($pendingReviewAssignments as $revAsg) { ?>
+                        <?php
+                        $asgId = (int) $revAsg['assignment_id'];
+                        $projId = (int) $revAsg['project_id'];
+                        $projTitle = htmlspecialchars((string) ($revAsg['project_title'] ?? ''), ENT_QUOTES, 'UTF-8');
+                        $agreed = number_format((float) $revAsg['agreed_amount'], 2);
+                        $targetName = htmlspecialchars((string) ($revAsg['counterpart_name'] ?? 'Counterpart'), ENT_QUOTES, 'UTF-8');
+                        $targetRoleLabel = ($userRole === 'Client') ? 'Freelancer' : 'Client';
+                        $partySummary = $isReadOnlyOversight
+                            ? 'Client: <strong>' . htmlspecialchars((string) ($revAsg['client_name'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong>'
+                                . ' &middot; Freelancer: <strong>' . htmlspecialchars((string) ($revAsg['freelancer_name'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong>'
+                            : $targetRoleLabel . ': <strong>' . $targetName . '</strong>';
+                        ?>
+                        <div class="col-md-6">
+                            <div class="card border-0 shadow-sm h-100">
+                                <div class="card-body d-flex flex-column justify-content-between">
+                                    <div>
+                                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                            <div>
+                                                <span class="badge bg-success">Completed</span>
+                                                <span class="badge bg-light text-dark border ms-1"><?php echo $projTitle; ?> #<?php echo $projId; ?></span>
+                                            </div>
+                                            <span class="fw-bold text-success">$<?php echo $agreed; ?></span>
+                                        </div>
+                                        <div class="text-muted small mb-3">
+                                            <?php echo $partySummary; ?> &middot; Assignment #<?php echo $asgId; ?>
+                                        </div>
+                                    </div>
+
+                                    <?php if (!$isReadOnlyOversight) { ?>
+                                        <form method="POST" action="?tab=reviews" class="border-top pt-3">
+                                            <input type="hidden" name="action" value="submit_review">
+                                            <input type="hidden" name="assignment_id" value="<?php echo $asgId; ?>">
+
+                                            <div class="mb-2">
+                                                <label class="form-label small mb-1">
+                                                    Rate <?php echo $targetRoleLabel; ?> (<?php echo $targetName; ?>)
+                                                </label>
+                                                <select name="rating" class="form-select form-select-sm" required>
+                                                    <option value="">Choose rating...</option>
+                                                    <option value="5">5 - Excellent</option>
+                                                    <option value="4">4 - Good</option>
+                                                    <option value="3">3 - Average</option>
+                                                    <option value="2">2 - Poor</option>
+                                                    <option value="1">1 - Very Poor</option>
+                                                </select>
+                                            </div>
+
+                                            <div class="mb-2">
+                                                <label class="form-label small mb-1">Comment</label>
+                                                <textarea name="comment" rows="2" class="form-control form-control-sm"
+                                                        placeholder="Share feedback on this completed project..." required></textarea>
+                                            </div>
+
+                                            <button type="submit" class="btn btn-sm btn-primary">Submit Review</button>
+                                        </form>
+                                    <?php } ?>
+                                </div>
+                            </div>
+                        </div>
+                    <?php } ?>
+                </div>
+            <?php } ?>
+        </div>
+        <!-- Expandable Sections: Reviews We Give & Reviews We Get -->
+        <?php if ($isReadOnlyOversight) { ?>
+            <div class="accordion" id="oversightReviewsAccordion">
+                <div class="accordion-item border-0 shadow-sm">
+                    <h2 class="accordion-header" id="headingAllReviews">
+                        <button class="accordion-button collapsed" type="button"
+                                data-bs-toggle="collapse" data-bs-target="#collapseAllReviews"
+                                aria-expanded="false" aria-controls="collapseAllReviews">
+                            All Platform Reviews
+                            <span class="badge bg-info text-dark ms-2"><?php echo count($allReviewsOversight); ?></span>
+                        </button>
+                    </h2>
+                    <div id="collapseAllReviews" class="accordion-collapse collapse"
+                        aria-labelledby="headingAllReviews" data-bs-parent="#oversightReviewsAccordion">
+                        <div class="accordion-body">
+                            <?php if (empty($allReviewsOversight)) { ?>
+                                <p class="text-muted small mb-0">No reviews submitted yet.</p>
+                            <?php } else { ?>
+                                <div class="row g-3">
+                                    <?php foreach ($allReviewsOversight as $rv) { ?>
+                                        <div class="col-md-6">
+                                            <div class="card border h-100">
+                                                <div class="card-body">
+                                                    <div class="d-flex justify-content-between align-items-start mb-1">
+                                                        <strong><?php echo htmlspecialchars((string) $rv['project_title'], ENT_QUOTES, 'UTF-8'); ?> #<?php echo (int) $rv['project_id']; ?></strong>
+                                                        <span class="text-warning fw-bold"><?php echo (int) $rv['rating']; ?> / 5 &#9733;</span>
+                                                    </div>
+                                                    <div class="text-muted small mb-2">
+                                                        From <strong><?php echo htmlspecialchars((string) $rv['reviewer_name'], ENT_QUOTES, 'UTF-8'); ?></strong>
+                                                        to <strong><?php echo htmlspecialchars((string) $rv['reviewee_name'], ENT_QUOTES, 'UTF-8'); ?></strong>
+                                                    </div>
+                                                    <p class="small text-secondary mb-0"><?php echo htmlspecialchars((string) $rv['comment'], ENT_QUOTES, 'UTF-8'); ?></p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    <?php } ?>
+                                </div>
+                            <?php } ?>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        <?php } else { ?>
+            <div class="accordion" id="userReviewsAccordion">
+                <!-- Reviews We Give -->
+                <div class="accordion-item border-0 shadow-sm mb-3">
+                    <h2 class="accordion-header" id="headingReviewsGiven">
+                        <button class="accordion-button collapsed" type="button"
+                                data-bs-toggle="collapse" data-bs-target="#collapseReviewsGiven"
+                                aria-expanded="false" aria-controls="collapseReviewsGiven">
+                            Reviews We Give
+                            <span class="badge bg-secondary ms-2"><?php echo count($reviewsGiven); ?></span>
+                        </button>
+                    </h2>
+                    <div id="collapseReviewsGiven" class="accordion-collapse collapse"
+                        aria-labelledby="headingReviewsGiven" data-bs-parent="#userReviewsAccordion">
+                        <div class="accordion-body">
+                            <?php if (empty($reviewsGiven)) { ?>
+                                <p class="text-muted small mb-0">You have not given any reviews yet.</p>
+                            <?php } else { ?>
+                                <div class="row g-3">
+                                    <?php foreach ($reviewsGiven as $rv) { ?>
+                                        <div class="col-md-6">
+                                            <div class="card border h-100">
+                                                <div class="card-body">
+                                                    <div class="d-flex justify-content-between align-items-start mb-1">
+                                                        <strong><?php echo htmlspecialchars((string) $rv['project_title'], ENT_QUOTES, 'UTF-8'); ?> #<?php echo (int) $rv['project_id']; ?></strong>
+                                                        <span class="text-warning fw-bold"><?php echo (int) $rv['rating']; ?> / 5 &#9733;</span>
+                                                    </div>
+                                                    <div class="text-muted small mb-2">
+                                                        To: <strong><?php echo htmlspecialchars((string) $rv['reviewee_name'], ENT_QUOTES, 'UTF-8'); ?></strong>
+                                                    </div>
+                                                    <p class="small text-secondary mb-0"><?php echo htmlspecialchars((string) $rv['comment'], ENT_QUOTES, 'UTF-8'); ?></p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    <?php } ?>
+                                </div>
+                            <?php } ?>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Reviews We Get -->
+                <div class="accordion-item border-0 shadow-sm">
+                    <h2 class="accordion-header" id="headingReviewsReceived">
+                        <button class="accordion-button collapsed" type="button"
+                                data-bs-toggle="collapse" data-bs-target="#collapseReviewsReceived"
+                                aria-expanded="false" aria-controls="collapseReviewsReceived">
+                            Reviews We Get
+                            <span class="badge bg-success ms-2"><?php echo count($reviewsReceived); ?></span>
+                        </button>
+                    </h2>
+                    <div id="collapseReviewsReceived" class="accordion-collapse collapse"
+                        aria-labelledby="headingReviewsReceived" data-bs-parent="#userReviewsAccordion">
+                        <div class="accordion-body">
+                            <?php if (empty($reviewsReceived)) { ?>
+                                <p class="text-muted small mb-0">You have not received any reviews yet.</p>
+                            <?php } else { ?>
+                                <div class="row g-3">
+                                    <?php foreach ($reviewsReceived as $rv) { ?>
+                                        <div class="col-md-6">
+                                            <div class="card border h-100">
+                                                <div class="card-body">
+                                                    <div class="d-flex justify-content-between align-items-start mb-1">
+                                                        <strong><?php echo htmlspecialchars((string) $rv['project_title'], ENT_QUOTES, 'UTF-8'); ?> #<?php echo (int) $rv['project_id']; ?></strong>
+                                                        <span class="text-warning fw-bold"><?php echo (int) $rv['rating']; ?> / 5 &#9733;</span>
+                                                    </div>
+                                                    <div class="text-muted small mb-2">
+                                                        From: <strong><?php echo htmlspecialchars((string) $rv['reviewer_name'], ENT_QUOTES, 'UTF-8'); ?></strong>
+                                                    </div>
+                                                    <p class="small text-secondary mb-0"><?php echo htmlspecialchars((string) $rv['comment'], ENT_QUOTES, 'UTF-8'); ?></p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    <?php } ?>
+                                </div>
+                            <?php } ?>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        <?php } ?>
+    <?php } ?>
+</div>
+
+<?php
+if (file_exists(__DIR__ . "/includes/footer.php")) {
+    include __DIR__ . "/includes/footer.php";
+} elseif (file_exists(__DIR__ . "/../includes/footer.php")) {
+    include __DIR__ . "/../includes/footer.php";
+}
+?>
+
+
+
+
