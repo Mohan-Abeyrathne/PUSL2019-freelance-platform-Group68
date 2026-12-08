@@ -173,6 +173,392 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isReadOnlyOversight) {
         exit;
     }
 }
+if (file_exists(__DIR__ . "/includes/header.php")) {
+    include __DIR__ . "/includes/header.php";
+} elseif (file_exists(__DIR__ . "/../includes/header.php")) {
+    include __DIR__ . "/../includes/header.php";
+}
+
+$pendingPayments = [];
+$completedPayments = [];
+$completedAssignmentsAll = [];
+$reviewsGiven = [];
+$reviewsReceived = [];
+$allReviewsOversight = [];
+$reviewedByMeAssignmentIds = [];
+
+try {
+    if ($userRole === 'Freelancer') {
+        $stmt = mysqli_prepare($conn, "
+            SELECT
+                pa.assignment_id,
+                pa.project_id,
+                pa.freelancer_id,
+                pa.agreed_amount,
+                pa.assigned_date,
+                pa.completion_date,
+                pa.assignment_status,
+                p.title AS project_title,
+                p.client_id,
+                u.full_name AS counterpart_name,
+                pay.payment_id,
+                pay.amount AS payment_amount,
+                pay.platform_fee,
+                pay.payment_method,
+                pay.payment_status,
+                pay.payment_date,
+                fn_CalculateNetPayout(pay.amount, pay.platform_fee) AS net_payout
+            FROM project_assignments pa
+            INNER JOIN projects p ON pa.project_id = p.project_id
+            INNER JOIN users u ON p.client_id = u.user_id
+            LEFT JOIN payments pay ON pay.assignment_id = pa.assignment_id
+            WHERE pa.freelancer_id = ?
+            ORDER BY pa.assignment_id DESC
+        ");
+        if ($stmt) {
+            mysqli_stmt_bind_param($stmt, "i", $userId);
+            mysqli_stmt_execute($stmt);
+            $res = mysqli_stmt_get_result($stmt);
+            while ($res && ($row = mysqli_fetch_assoc($res))) {
+                if (!empty($row['payment_id'])) {
+                    $completedPayments[] = $row;
+                } elseif ($row['assignment_status'] !== 'Cancelled') {
+                    $pendingPayments[] = $row;
+                }
+                if ($row['assignment_status'] === 'Completed') {
+                    $completedAssignmentsAll[] = $row;
+                }
+            }
+            if ($res) {
+                mysqli_free_result($res);
+            }
+            mysqli_stmt_close($stmt);
+        }
+    } elseif ($userRole === 'Client') {
+        $stmt = mysqli_prepare($conn, "
+            SELECT
+                pa.assignment_id,
+                pa.project_id,
+                pa.freelancer_id,
+                pa.agreed_amount,
+                pa.assigned_date,
+                pa.completion_date,
+                pa.assignment_status,
+                p.title AS project_title,
+                p.client_id,
+                u.full_name AS counterpart_name,
+                pay.payment_id,
+                pay.amount AS payment_amount,
+                pay.platform_fee,
+                pay.payment_method,
+                pay.payment_status,
+                pay.payment_date,
+                fn_CalculateNetPayout(pay.amount, pay.platform_fee) AS net_payout
+            FROM project_assignments pa
+            INNER JOIN projects p ON pa.project_id = p.project_id
+            INNER JOIN users u ON pa.freelancer_id = u.user_id
+            LEFT JOIN payments pay ON pay.assignment_id = pa.assignment_id
+            WHERE p.client_id = ?
+            ORDER BY pa.assignment_id DESC
+        ");
+        if ($stmt) {
+            mysqli_stmt_bind_param($stmt, "i", $userId);
+            mysqli_stmt_execute($stmt);
+            $res = mysqli_stmt_get_result($stmt);
+            while ($res && ($row = mysqli_fetch_assoc($res))) {
+                if (!empty($row['payment_id'])) {
+                    $completedPayments[] = $row;
+                } elseif ($row['assignment_status'] !== 'Cancelled') {
+                    $pendingPayments[] = $row;
+                }
+                if ($row['assignment_status'] === 'Completed') {
+                    $completedAssignmentsAll[] = $row;
+                }
+            }
+            if ($res) {
+                mysqli_free_result($res);
+            }
+            mysqli_stmt_close($stmt);
+        }
+    } else {
+        // Admin / Manager read-only oversight
+        $res = mysqli_query($conn, "
+            SELECT
+                pa.assignment_id,
+                pa.project_id,
+                pa.freelancer_id,
+                pa.agreed_amount,
+                pa.assigned_date,
+                pa.completion_date,
+                pa.assignment_status,
+                p.title AS project_title,
+                p.client_id,
+                uf.full_name AS freelancer_name,
+                uc.full_name AS client_name,
+                pay.payment_id,
+                pay.amount AS payment_amount,
+                pay.platform_fee,
+                pay.payment_method,
+                pay.payment_status,
+                pay.payment_date,
+                fn_CalculateNetPayout(pay.amount, pay.platform_fee) AS net_payout
+            FROM project_assignments pa
+            INNER JOIN projects p ON pa.project_id = p.project_id
+            INNER JOIN users uf ON pa.freelancer_id = uf.user_id
+            INNER JOIN users uc ON p.client_id = uc.user_id
+            LEFT JOIN payments pay ON pay.assignment_id = pa.assignment_id
+            ORDER BY pa.assignment_id DESC
+        ");
+        while ($res && ($row = mysqli_fetch_assoc($res))) {
+            if (!empty($row['payment_id'])) {
+                $completedPayments[] = $row;
+            } elseif ($row['assignment_status'] !== 'Cancelled') {
+                $pendingPayments[] = $row;
+            }
+            if ($row['assignment_status'] === 'Completed') {
+                $completedAssignmentsAll[] = $row;
+            }
+        }
+        if ($res) {
+            mysqli_free_result($res);
+        }
+    }
+
+    // Load reviews linked to assignments and projects using reviewed_at
+    $revRes = mysqli_query($conn, "
+        SELECT
+            r.review_id,
+            r.assignment_id,
+            r.reviewer_id,
+            r.reviewee_id,
+            r.rating,
+            r.comment,
+            r.reviewed_at,
+            ur.full_name AS reviewer_name,
+            ur.role AS reviewer_role,
+            ue.full_name AS reviewee_name,
+            ue.role AS reviewee_role,
+            pa.project_id,
+            p.title AS project_title
+        FROM reviews r
+        INNER JOIN users ur ON r.reviewer_id = ur.user_id
+        INNER JOIN users ue ON r.reviewee_id = ue.user_id
+        INNER JOIN project_assignments pa ON r.assignment_id = pa.assignment_id
+        INNER JOIN projects p ON pa.project_id = p.project_id
+        ORDER BY r.review_id DESC
+    ");
+    while ($revRes && ($rRow = mysqli_fetch_assoc($revRes))) {
+        $reviewerId = (int) $rRow['reviewer_id'];
+        $revieweeId = (int) $rRow['reviewee_id'];
+        $asgId = (int) $rRow['assignment_id'];
+
+        if ($reviewerId === $userId) {
+            $reviewsGiven[] = $rRow;
+            $reviewedByMeAssignmentIds[$asgId] = true;
+        }
+        if ($revieweeId === $userId) {
+            $reviewsReceived[] = $rRow;
+        }
+        if ($isReadOnlyOversight) {
+            $allReviewsOversight[] = $rRow;
+        }
+    }
+    if ($revRes) {
+        mysqli_free_result($revRes);
+    }
+} catch (Throwable $e) {
+    $errorMessage = 'Could not load payments and reviews: ' . $e->getMessage();
+}
+
+// Completed assignments still needing a review from the current user
+$pendingReviewAssignments = [];
+foreach ($completedAssignmentsAll as $cAsg) {
+    $cAsgId = (int) $cAsg['assignment_id'];
+    if ($isReadOnlyOversight || empty($reviewedByMeAssignmentIds[$cAsgId])) {
+        $pendingReviewAssignments[] = $cAsg;
+    }
+}
+?>
+
+<div class="container py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h1 class="h3 mb-1">Payments &amp; Reviews</h1>
+            <p class="text-muted mb-0">
+                Role: <strong><?php echo htmlspecialchars($userRole, ENT_QUOTES, 'UTF-8'); ?></strong>
+                <?php if ($isReadOnlyOversight) { ?>
+                    &middot; <span class="badge bg-info text-dark">View Only</span>
+                <?php } ?>
+            </p>
+        </div>
+
+        <ul class="nav nav-pills">
+            <li class="nav-item">
+                <a class="nav-link <?php echo $activeTab === 'payments' ? 'active' : ''; ?>"
+                href="?tab=payments">
+                    Payments (<?php echo count($pendingPayments) + count($completedPayments); ?>)
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link <?php echo $activeTab === 'reviews' ? 'active' : ''; ?>"
+                href="?tab=reviews">
+                    Reviews (<?php echo count($pendingReviewAssignments); ?>)
+                </a>
+            </li>
+        </ul>
+    </div>
+
+    <?php if ($successMessage !== '') { ?>
+        <div class="alert alert-success"><?php echo htmlspecialchars($successMessage, ENT_QUOTES, 'UTF-8'); ?></div>
+    <?php } ?>
+    <?php if ($errorMessage !== '') { ?>
+        <div class="alert alert-danger"><?php echo htmlspecialchars($errorMessage, ENT_QUOTES, 'UTF-8'); ?></div>
+    <?php } ?>
+
+    <?php if ($activeTab === 'payments') { ?>
+        <!-- Pending Payments (Always Open) -->
+        <div class="mb-4">
+            <h2 class="h5 pb-2 mb-3 border-bottom">
+                Pending Payments
+                <span class="badge bg-warning text-dark ms-1"><?php echo count($pendingPayments); ?></span>
+            </h2>
+
+            <?php if (empty($pendingPayments)) { ?>
+                <p class="text-muted small mb-0">No pending payments.</p>
+            <?php } else { ?>
+                <div class="row g-3">
+                    <?php foreach ($pendingPayments as $item) { ?>
+                        <?php
+                        $asgId = (int) $item['assignment_id'];
+                        $projId = (int) $item['project_id'];
+                        $projTitle = htmlspecialchars((string) ($item['project_title'] ?? ''), ENT_QUOTES, 'UTF-8');
+                        $asgStatus = htmlspecialchars((string) ($item['assignment_status'] ?? 'Active'), ENT_QUOTES, 'UTF-8');
+                        $agreedFormatted = number_format((float) $item['agreed_amount'], 2);
+                        $agreedRaw = htmlspecialchars((string) $item['agreed_amount'], ENT_QUOTES, 'UTF-8');
+                        $partyText = $isReadOnlyOversight
+                            ? 'Client: <strong>' . htmlspecialchars((string) ($item['client_name'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong>'
+                                . ' &middot; Freelancer: <strong>' . htmlspecialchars((string) ($item['freelancer_name'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong>'
+                            : (($userRole === 'Client')
+                                ? 'Freelancer: <strong>' . htmlspecialchars((string) ($item['counterpart_name'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong>'
+                                : 'Client: <strong>' . htmlspecialchars((string) ($item['counterpart_name'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong>');
+                        ?>
+                        <div class="col-md-6">
+                            <div class="card border-0 shadow-sm h-100">
+                                <div class="card-body d-flex flex-column justify-content-between">
+                                    <div>
+                                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                            <div>
+                                                <span class="badge bg-warning text-dark">Pending Payment</span>
+                                                <span class="badge bg-light text-dark border ms-1"><?php echo $asgStatus; ?></span>
+                                                <span class="badge bg-light text-dark border ms-1"><?php echo $projTitle; ?> #<?php echo $projId; ?></span>
+                                            </div>
+                                            <span class="fw-bold text-success">$<?php echo $agreedFormatted; ?></span>
+                                        </div>
+                                        <div class="text-muted small mb-3">
+                                            <?php echo $partyText; ?> &middot; Assignment #<?php echo $asgId; ?>
+                                        </div>
+                                    </div>
+
+                                    <?php if ($userRole === 'Client') { ?>
+                                        <form method="POST" action="?tab=payments" class="row g-2 align-items-end border-top pt-2">
+                                            <input type="hidden" name="action" value="record_payment">
+                                            <input type="hidden" name="assignment_id" value="<?php echo $asgId; ?>">
+
+                                            <div class="col-5">
+                                                <label class="form-label small mb-1">Amount ($)</label>
+                                                <input type="number" step="0.01" min="1" name="amount"
+                                                    class="form-control form-control-sm"
+                                                    value="<?php echo $agreedRaw; ?>" required>
+                                            </div>
+
+                                            <div class="col-4">
+                                                <label class="form-label small mb-1">Method</label>
+                                                <select name="payment_method" class="form-select form-select-sm">
+                                                    <option value="Bank Transfer">Bank Transfer</option>
+                                                    <option value="Card">Card</option>
+                                                    <option value="Escrow">Escrow</option>
+                                                    <option value="Wallet">Wallet</option>
+                                                </select>
+                                            </div>
+
+                                            <div class="col-3">
+                                                <button type="submit" class="btn btn-sm btn-primary w-100">Pay Now</button>
+                                            </div>
+                                        </form>
+                                    <?php } ?>
+                                </div>
+                            </div>
+                        </div>
+                    <?php } ?>
+                </div>
+            <?php } ?>
+        </div>
+
+        <!-- Completed Payments (Expandable Accordion) -->
+        <div class="accordion" id="completedPaymentsAccordion">
+            <div class="accordion-item border-0 shadow-sm">
+                <h2 class="accordion-header" id="headingCompletedPayments">
+                    <button class="accordion-button" type="button"
+                            data-bs-toggle="collapse" data-bs-target="#collapseCompletedPayments"
+                            aria-expanded="true" aria-controls="collapseCompletedPayments">
+                        Completed Payments
+                        <span class="badge bg-success ms-2"><?php echo count($completedPayments); ?></span>
+                    </button>
+                </h2>
+                <div id="collapseCompletedPayments" class="accordion-collapse collapse show"
+                    aria-labelledby="headingCompletedPayments" data-bs-parent="#completedPaymentsAccordion">
+                    <div class="accordion-body">
+                        <?php if (empty($completedPayments)) { ?>
+                            <p class="text-muted small mb-0">No completed payments yet.</p>
+                        <?php } else { ?>
+                            <div class="row g-3">
+                                <?php foreach ($completedPayments as $paidItem) { ?>
+                                    <?php
+                                    $asgId = (int) $paidItem['assignment_id'];
+                                    $projId = (int) $paidItem['project_id'];
+                                    $projTitle = htmlspecialchars((string) ($paidItem['project_title'] ?? ''), ENT_QUOTES, 'UTF-8');
+                                    $paidAmt = number_format((float) ($paidItem['payment_amount'] ?? 0), 2);
+                                    $feeAmt = number_format((float) ($paidItem['platform_fee'] ?? 0), 2);
+                                    $netAmt = number_format((float) ($paidItem['net_payout'] ?? 0), 2);
+                                    $method = htmlspecialchars((string) ($paidItem['payment_method'] ?? ''), ENT_QUOTES, 'UTF-8');
+                                    $payDate = htmlspecialchars((string) ($paidItem['payment_date'] ?? ''), ENT_QUOTES, 'UTF-8');
+                                    $partyText = $isReadOnlyOversight
+                                        ? 'Client: <strong>' . htmlspecialchars((string) ($paidItem['client_name'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong>'
+                                            . ' &middot; Freelancer: <strong>' . htmlspecialchars((string) ($paidItem['freelancer_name'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong>'
+                                        : (($userRole === 'Client')
+                                            ? 'Freelancer: <strong>' . htmlspecialchars((string) ($paidItem['counterpart_name'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong>'
+                                            : 'Client: <strong>' . htmlspecialchars((string) ($paidItem['counterpart_name'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong>');
+                                    ?>
+                                    <div class="col-md-6">
+                                        <div class="card border h-100">
+                                            <div class="card-body">
+                                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                                    <div>
+                                                        <span class="badge bg-success">Completed</span>
+                                                        <span class="badge bg-light text-dark border ms-1"><?php echo $projTitle; ?> #<?php echo $projId; ?></span>
+                                                    </div>
+                                                    <span class="fw-bold text-success">$<?php echo $paidAmt; ?></span>
+                                                </div>
+                                                <div class="text-muted small mb-2">
+                                                    <?php echo $partyText; ?> &middot; Assignment #<?php echo $asgId; ?>
+                                                    <?php if ($payDate !== '') { ?>
+                                                        &middot; <span><?php echo $payDate; ?></span>
+                                                    <?php } ?>
+                                                </div>
+                                                <div class="border rounded p-2 bg-light small">
+                                                    <div>Method: <strong><?php echo $method; ?></strong> &middot; Platform Fee: <strong>$<?php echo $feeAmt; ?></strong></div>
+                                                    <div>Net Payout: <strong class="text-success">$<?php echo $netAmt; ?></strong></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                <?php } ?>
+                            </div>
+                        <?php } ?>
+                    </div>
+                </div>
+            </div>
+        </div>
 
 
 
