@@ -113,6 +113,84 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $userRole === 'Client') {
                 mysqli_stmt_close($updStmt);
             }
         }
+    } elseif ($action === 'award_proposal') {
+        $projectId = isset($_POST['project_id']) ? (int) $_POST['project_id'] : -1;
+        $proposalId = isset($_POST['proposal_id']) ? (int) $_POST['proposal_id'] : -1;
+
+        if ($projectId < 0 || $proposalId < 0) {
+            $errorMessage = 'Invalid project or proposal selection.';
+        } else {
+            $verifyStmt = mysqli_prepare($conn, "
+                SELECT
+                    p.project_id,
+                    p.client_id,
+                    p.project_status,
+                    pr.proposal_id,
+                    pr.freelancer_id,
+                    pr.bid_amount,
+                    pr.proposal_status,
+                    pa.assignment_id
+                FROM projects p
+                LEFT JOIN proposals pr
+                    ON pr.proposal_id = ? AND pr.project_id = p.project_id
+                LEFT JOIN project_assignments pa
+                    ON pa.project_id = p.project_id
+                WHERE p.project_id = ?
+                LIMIT 1
+            ");
+            if ($verifyStmt) {
+                mysqli_stmt_bind_param($verifyStmt, "ii", $proposalId, $projectId);
+                mysqli_stmt_execute($verifyStmt);
+                $vRes = mysqli_stmt_get_result($verifyStmt);
+                $row = $vRes ? mysqli_fetch_assoc($vRes) : null;
+                mysqli_stmt_close($verifyStmt);
+
+                if (!$row) {
+                    $errorMessage = 'Project #' . $projectId . ' was not found.';
+                } elseif ((int) $row['client_id'] !== $userId) {
+                    $errorMessage = 'This project belongs to client #' . (int) $row['client_id'] . ', not your account (#' . $userId . ').';
+                } elseif ($row['project_status'] !== 'Open') {
+                    $errorMessage = 'Project status is currently "' . $row['project_status'] . '" (must be "Open").';
+                } elseif (!empty($row['assignment_id'])) {
+                    $errorMessage = 'This project already has assignment #' . (int) $row['assignment_id'] . '.';
+                } elseif (empty($row['proposal_id'])) {
+                    $errorMessage = 'Proposal #' . $proposalId . ' was not found on Project #' . $projectId . '.';
+                } elseif ($row['proposal_status'] !== 'Pending') {
+                    $errorMessage = 'Proposal status is "' . $row['proposal_status'] . '" (must be "Pending").';
+                } else {
+                    $freelancerId = (int) $row['freelancer_id'];
+                    $agreedAmount = round((float) $row['bid_amount'], 2);
+                    $assignedDate = date('Y-m-d');
+
+                    // trg_AfterInsert_Assignment updates projects.project_status = 'In Progress' and proposals.proposal_status = 'Accepted'
+                    $insAssign = mysqli_prepare($conn, "
+                        INSERT INTO project_assignments
+                            (project_id, freelancer_id, proposal_id, agreed_amount, assigned_date, assignment_status)
+                        VALUES (?, ?, ?, ?, ?, 'Active')
+                    ");
+                    if ($insAssign) {
+                        mysqli_stmt_bind_param($insAssign, "iiids", $projectId, $freelancerId, $proposalId, $agreedAmount, $assignedDate);
+                        if (mysqli_stmt_execute($insAssign)) {
+                            // Reject any other competing Pending proposals
+                            $rejStmt = mysqli_prepare($conn, "
+                                UPDATE proposals
+                                SET proposal_status = 'Rejected'
+                                WHERE project_id = ? AND proposal_id <> ? AND proposal_status = 'Pending'
+                            ");
+                            if ($rejStmt) {
+                                mysqli_stmt_bind_param($rejStmt, "ii", $projectId, $proposalId);
+                                mysqli_stmt_execute($rejStmt);
+                                mysqli_stmt_close($rejStmt);
+                            }
+                            $successMessage = 'Proposal #' . $proposalId . ' awarded! Project #' . $projectId . ' is now In Progress.';
+                        } else {
+                            $errorMessage = 'Failed to award proposal: ' . mysqli_stmt_error($insAssign);
+                        }
+                        mysqli_stmt_close($insAssign);
+                    }
+                }
+            }
+        }
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && $userRole === 'Freelancer') {
     $action = isset($_POST['action']) ? trim((string) $_POST['action']) : '';
@@ -528,6 +606,15 @@ if ($userRole === 'Client' && $errorMessage === '') {
                                                 </div>
                                                 <p class="small text-muted mb-2 mt-1"><?php echo $letter; ?></p>
 
+                                                <?php if ($status === 'Open' && $propStatus === 'Pending') { ?>
+                                                    <form method="POST" action="" class="d-inline"
+                                                        onsubmit="return confirm('Award Project #<?php echo $pid; ?> to <?php echo $freeName; ?> for $<?php echo $bid; ?>?');">
+                                                        <input type="hidden" name="action" value="award_proposal">
+                                                        <input type="hidden" name="project_id" value="<?php echo $pid; ?>">
+                                                        <input type="hidden" name="proposal_id" value="<?php echo $propId; ?>">
+                                                        <button type="submit" class="btn btn-sm btn-success">Award Proposal</button>
+                                                    </form>
+                                                <?php } ?>
                                             </div>
                                         <?php } ?>
                                     <?php } ?>
