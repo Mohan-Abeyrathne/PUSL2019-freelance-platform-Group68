@@ -95,6 +95,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $userRole === 'Client') {
                 }
             }
         }
+    } elseif ($action === 'cancel_project') {
+        $projectId = isset($_POST['project_id']) ? (int) $_POST['project_id'] : 0;
+        if ($projectId > 0) {
+            $updStmt = mysqli_prepare($conn, "
+                UPDATE projects
+                SET project_status = 'Cancelled'
+                WHERE project_id = ? AND client_id = ? AND project_status = 'Open'
+            ");
+            if ($updStmt) {
+                mysqli_stmt_bind_param($updStmt, "ii", $projectId, $userId);
+                if (mysqli_stmt_execute($updStmt) && mysqli_stmt_affected_rows($updStmt) > 0) {
+                    $successMessage = 'Project #' . $projectId . ' has been cancelled.';
+                } else {
+                    $errorMessage = 'Only your own Open projects can be cancelled.';
+                }
+                mysqli_stmt_close($updStmt);
+            }
+        }
     }
 }
 
@@ -286,6 +304,14 @@ try {
                             <div class="d-flex justify-content-between align-items-center pt-2 border-top">
                                 <span class="text-muted small">#<?php echo $pid; ?></span>
 
+                                <?php if ($userRole === 'Client' && $ownerId === $userId && $status === 'Open') { ?>
+                                    <form method="POST" action="" class="d-inline"
+                                        onsubmit="return confirm('Cancel this Open project?');">
+                                        <input type="hidden" name="action" value="cancel_project">
+                                        <input type="hidden" name="project_id" value="<?php echo $pid; ?>">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Cancel Project</button>
+                                    </form>
+                                <?php } ?>
                             </div>
 
                         </div>
