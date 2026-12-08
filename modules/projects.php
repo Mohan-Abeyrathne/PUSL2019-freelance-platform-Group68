@@ -114,6 +114,84 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $userRole === 'Client') {
             }
         }
     }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && $userRole === 'Freelancer') {
+    $action = isset($_POST['action']) ? trim((string) $_POST['action']) : '';
+
+    if ($action === 'submit_proposal') {
+        $projectId = isset($_POST['project_id']) ? (int) $_POST['project_id'] : 0;
+        $bidAmount = isset($_POST['bid_amount']) ? (float) $_POST['bid_amount'] : 0.0;
+        $estimatedDays = isset($_POST['estimated_days']) ? (int) $_POST['estimated_days'] : 0;
+        $coverLetter = isset($_POST['cover_letter']) ? trim((string) $_POST['cover_letter']) : '';
+
+        if ($projectId <= 0 || $bidAmount <= 0 || $estimatedDays <= 0 || $coverLetter === '') {
+            $errorMessage = 'Please provide a valid bid amount, estimated days, and cover letter.';
+        } else {
+            // 1. Confirm logged-in user has a freelancers profile row
+            $checkFree = mysqli_prepare($conn, "SELECT freelancer_id FROM freelancers WHERE freelancer_id = ? LIMIT 1");
+            $hasFreeRow = false;
+            if ($checkFree) {
+                mysqli_stmt_bind_param($checkFree, "i", $userId);
+                mysqli_stmt_execute($checkFree);
+                $freeRes = mysqli_stmt_get_result($checkFree);
+                $hasFreeRow = ($freeRes && mysqli_num_rows($freeRes) > 0);
+                mysqli_stmt_close($checkFree);
+            }
+
+            if (!$hasFreeRow) {
+                $errorMessage = 'Your freelancer profile is not set up yet. Complete your freelancer profile before bidding.';
+            } else {
+                // 2. Confirm project exists and is still Open
+                $projCheck = mysqli_prepare($conn, "SELECT project_status FROM projects WHERE project_id = ? LIMIT 1");
+                $projStatus = null;
+                if ($projCheck) {
+                    mysqli_stmt_bind_param($projCheck, "i", $projectId);
+                    mysqli_stmt_execute($projCheck);
+                    $pRes = mysqli_stmt_get_result($projCheck);
+                    $pRow = $pRes ? mysqli_fetch_assoc($pRes) : null;
+                    $projStatus = $pRow['project_status'] ?? null;
+                    mysqli_stmt_close($projCheck);
+                }
+
+                if ($projStatus !== 'Open') {
+                    $errorMessage = 'Proposals can only be submitted on Open projects.';
+                } else {
+                    // 3. Check if THIS freelancer already bid on THIS project
+                    $dupCheck = mysqli_prepare($conn, "
+                        SELECT proposal_id FROM proposals
+                        WHERE project_id = ? AND freelancer_id = ?
+                        LIMIT 1
+                    ");
+                    $alreadyBid = false;
+                    if ($dupCheck) {
+                        mysqli_stmt_bind_param($dupCheck, "ii", $projectId, $userId);
+                        mysqli_stmt_execute($dupCheck);
+                        $dRes = mysqli_stmt_get_result($dupCheck);
+                        $alreadyBid = ($dRes && mysqli_num_rows($dRes) > 0);
+                        mysqli_stmt_close($dupCheck);
+                    }
+
+                    if ($alreadyBid) {
+                        $errorMessage = 'You have already submitted a proposal for Project #' . $projectId . '.';
+                    } else {
+                        $propStmt = mysqli_prepare($conn, "
+                            INSERT INTO proposals (project_id, freelancer_id, bid_amount, estimated_days, cover_letter, proposal_status)
+                            VALUES (?, ?, ?, ?, ?, 'Pending')
+                        ");
+                        if ($propStmt) {
+                            $roundedBid = round($bidAmount, 2);
+                            mysqli_stmt_bind_param($propStmt, "iidis", $projectId, $userId, $roundedBid, $estimatedDays, $coverLetter);
+                            if (mysqli_stmt_execute($propStmt)) {
+                                $successMessage = 'Proposal submitted for Project #' . $projectId . '.';
+                            } else {
+                                $errorMessage = 'Could not submit proposal: ' . mysqli_stmt_error($propStmt);
+                            }
+                            mysqli_stmt_close($propStmt);
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 // get projects using views and stored procedure
@@ -210,6 +288,27 @@ try {
     }
 } catch (Throwable $e) {
     $errorMessage = 'Could not load projects: ' . $e->getMessage();
+}
+
+$myProposalsByProject = [];
+if ($userRole === 'Freelancer' && $errorMessage === '') {
+    $pStmt = mysqli_prepare($conn, "
+        SELECT project_id, proposal_status, bid_amount, estimated_days
+        FROM proposals
+        WHERE freelancer_id = ?
+    ");
+    if ($pStmt) {
+        mysqli_stmt_bind_param($pStmt, "i", $userId);
+        mysqli_stmt_execute($pStmt);
+        $pRes = mysqli_stmt_get_result($pStmt);
+        if ($pRes) {
+            while ($pr = mysqli_fetch_assoc($pRes)) {
+                $myProposalsByProject[(int) $pr['project_id']] = $pr;
+            }
+            mysqli_free_result($pRes);
+        }
+        mysqli_stmt_close($pStmt);
+    }
 }
 
 ?>
@@ -311,8 +410,48 @@ try {
                                         <input type="hidden" name="project_id" value="<?php echo $pid; ?>">
                                         <button type="submit" class="btn btn-sm btn-outline-danger">Cancel Project</button>
                                     </form>
+                                <?php } elseif ($userRole === 'Freelancer' && $status === 'Open') { ?>
+                                    <?php if (isset($myProposalsByProject[$pid])) { ?>
+                                        <span class="badge bg-info text-dark">
+                                            Bid: <?php echo htmlspecialchars((string) $myProposalsByProject[$pid]['proposal_status'], ENT_QUOTES, 'UTF-8'); ?>
+                                            ($<?php echo number_format((float) $myProposalsByProject[$pid]['bid_amount'], 2); ?>)
+                                        </span>
+                                    <?php } else { ?>
+                                        <button type="button" class="btn btn-sm btn-outline-primary"
+                                                data-bs-toggle="collapse" data-bs-target="#proposal-form-<?php echo $pid; ?>">
+                                            Submit Proposal
+                                        </button>
+                                    <?php } ?>
                                 <?php } ?>
                             </div>
+
+                            <?php if ($userRole === 'Freelancer' && $status === 'Open' && !isset($myProposalsByProject[$pid])) { ?>
+                                <div class="collapse mt-3" id="proposal-form-<?php echo $pid; ?>">
+                                    <form method="POST" action="" class="border-top pt-3">
+                                        <input type="hidden" name="action" value="submit_proposal">
+                                        <input type="hidden" name="project_id" value="<?php echo $pid; ?>">
+
+                                        <div class="row g-2 mb-2">
+                                            <div class="col-6">
+                                                <label class="form-label small mb-1">Bid Amount ($)</label>
+                                                <input type="number" step="0.01" min="1" name="bid_amount" class="form-control form-control-sm" required>
+                                            </div>
+                                            <div class="col-6">
+                                                <label class="form-label small mb-1">Est. Days</label>
+                                                <input type="number" min="1" name="estimated_days" class="form-control form-control-sm" required>
+                                            </div>
+                                        </div>
+
+                                        <div class="mb-2">
+                                            <label class="form-label small mb-1">Cover Letter</label>
+                                            <textarea name="cover_letter" rows="2" class="form-control form-control-sm" required
+                                                    placeholder="Briefly explain your approach and relevant experience..."></textarea>
+                                        </div>
+
+                                        <button type="submit" class="btn btn-sm btn-primary">Send Proposal</button>
+                                    </form>
+                                </div>
+                            <?php } ?>
 
                         </div>
                     </div>
