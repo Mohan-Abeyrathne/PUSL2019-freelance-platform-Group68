@@ -585,6 +585,108 @@ if ($error == "") {
             </div>
         </div>
     </div>
+<!-- Reviews Report -->
+    <div class="row g-4 mt-1">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <?php
+                $revRows = array();
+                $revSql = "SELECT
+                                r.review_id,
+                                r.assignment_id,
+                                r.rating,
+                                r.comment,
+                                r.reviewed_at,
+                                ur.full_name AS reviewer_name,
+                                ur.role AS reviewer_role,
+                                ue.full_name AS reviewee_name,
+                                ue.role AS reviewee_role,
+                                p.project_id,
+                                p.title AS project_title
+                            FROM reviews r
+                            JOIN users ur ON r.reviewer_id = ur.user_id
+                            JOIN users ue ON r.reviewee_id = ue.user_id
+                            LEFT JOIN project_assignments pa ON r.assignment_id = pa.assignment_id
+                            LEFT JOIN projects p ON pa.project_id = p.project_id
+                            ORDER BY r.review_id DESC";
+                $revRes = mysqli_query($conn, $revSql);
+                if ($revRes && mysqli_num_rows($revRes) > 0) {
+                    while ($rvRow = mysqli_fetch_assoc($revRes)) {
+                        $revRows[] = $rvRow;
+                    }
+                }
+                ?>
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center"
+                    role="button" data-bs-toggle="collapse" data-bs-target="#collapseReviewsReport"
+                    aria-expanded="false">
+                    <h2 class="h5 mb-0">Reviews &amp; Ratings Report</h2>
+                    <span class="badge bg-warning text-dark"><?php echo count($revRows); ?> Reviews</span>
+                </div>
+                <div id="collapseReviewsReport" class="collapse">
+                    <div class="card-body border-top">
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-sm align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Rev #</th>
+                                        <th>Project / Assign #</th>
+                                        <th>Given By (Reviewer)</th>
+                                        <th>Reviewed (Reviewee)</th>
+                                        <th>Rating</th>
+                                        <th>Comment</th>
+                                        <th>Date</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php
+                                    if (count($revRows) > 0) {
+                                        foreach ($revRows as $rvRow) {
+                                            $stars = (int) ($rvRow["rating"] ?? 0);
+                                            $rateBadge = "bg-secondary";
+                                            if ($stars >= 4) {
+                                                $rateBadge = "bg-success";
+                                            } elseif ($stars == 3) {
+                                                $rateBadge = "bg-warning text-dark";
+                                            } elseif ($stars > 0 && $stars <= 2) {
+                                                $rateBadge = "bg-danger";
+                                            }
+
+                                            $projLabel = !empty($rvRow["project_title"])
+                                                ? htmlspecialchars((string) $rvRow["project_title"]) . " (#" . (int) $rvRow["assignment_id"] . ")"
+                                                : "Assign #" . (int) $rvRow["assignment_id"];
+                                            $givenBy = htmlspecialchars((string) ($rvRow["reviewer_name"] ?? "-"));
+                                            if (!empty($rvRow["reviewer_role"])) {
+                                                $givenBy .= " (" . htmlspecialchars((string) $rvRow["reviewer_role"]) . ")";
+                                            }
+
+                                            $reviewedWho = htmlspecialchars((string) ($rvRow["reviewee_name"] ?? "-"));
+                                            if (!empty($rvRow["reviewee_role"])) {
+                                                $reviewedWho .= " (" . htmlspecialchars((string) $rvRow["reviewee_role"]) . ")";
+                                            }
+                                    ?>
+                                        <tr>
+                                            <td><?php echo (int) $rvRow["review_id"]; ?></td>
+                                            <td><?php echo $projLabel; ?></td>
+                                            <td><?php echo $givenBy; ?></td>
+                                            <td><?php echo $reviewedWho; ?></td>
+                                            <td><span class="badge <?php echo $rateBadge; ?>"><?php echo $stars; ?> / 5</span></td>
+                                            <td><?php echo htmlspecialchars((string) ($rvRow["comment"] ?? "")); ?></td>
+                                            <td><?php echo htmlspecialchars((string) ($rvRow["reviewed_at"] ?? "")); ?></td>
+                                        </tr>
+                                    <?php
+                                        }
+                                    } else {
+                                    ?>
+                                        <tr><td colspan="7" class="text-center text-muted">No reviews found.</td></tr>
+                                    <?php } ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 <?php } ?>
 
 <?php
