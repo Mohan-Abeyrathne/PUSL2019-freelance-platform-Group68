@@ -54,6 +54,50 @@ function fetchAllAndClear(mysqli $conn, ?mysqli_result $res): array {
     return $rows;
 }
 
+// Handle POST actions for Client
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $userRole === 'Client') {
+    $action = isset($_POST['action']) ? trim((string) $_POST['action']) : '';
+
+    if ($action === 'create_project') {
+        $title = isset($_POST['title']) ? trim((string) $_POST['title']) : '';
+        $description = isset($_POST['description']) ? trim((string) $_POST['description']) : '';
+        $budgetVal = isset($_POST['budget']) ? (float) $_POST['budget'] : 0.0;
+        $deadline = isset($_POST['deadline']) ? trim((string) $_POST['deadline']) : '';
+
+        if ($title === '' || $description === '' || $budgetVal <= 0 || $deadline === '') {
+            $errorMessage = 'Please fill in title, description, a positive budget, and a valid deadline.';
+        } else {
+            $checkClient = mysqli_prepare($conn, "SELECT client_id FROM clients WHERE client_id = ? LIMIT 1");
+            if ($checkClient) {
+                mysqli_stmt_bind_param($checkClient, "i", $userId);
+                mysqli_stmt_execute($checkClient);
+                $clientRes = mysqli_stmt_get_result($checkClient);
+                $hasClientRow = ($clientRes && mysqli_num_rows($clientRes) > 0);
+                mysqli_stmt_close($checkClient);
+
+                if (!$hasClientRow) {
+                    $errorMessage = 'Your client profile is not set up yet. Complete your client profile before posting.';
+                } else {
+                    $insStmt = mysqli_prepare($conn, "
+                        INSERT INTO projects (client_id, title, description, budget, deadline, project_status)
+                        VALUES (?, ?, ?, ?, ?, 'Open')
+                    ");
+                    if ($insStmt) {
+                        $roundedBudget = round($budgetVal, 2);
+                        mysqli_stmt_bind_param($insStmt, "issds", $userId, $title, $description, $roundedBudget, $deadline);
+                        if (mysqli_stmt_execute($insStmt)) {
+                            $successMessage = 'Project posted successfully.';
+                        } else {
+                            $errorMessage = 'Failed to post project: ' . mysqli_stmt_error($insStmt);
+                        }
+                        mysqli_stmt_close($insStmt);
+                    }
+                }
+            }
+        }
+    }
+}
+
 // get projects using views and stored procedure
 $projects = [];
 try {
@@ -162,6 +206,9 @@ try {
             </p>
         </div>
 
+        <?php if ($userRole === 'Client') { ?>
+            <a href="#post-project-form" class="btn btn-primary">+ Post a Project</a>
+        <?php } ?>
     </div>
 
     <?php if ($successMessage !== '') { ?>
@@ -248,6 +295,43 @@ try {
         </div>
     <?php } ?>
 
+    <!-- Client Create Project Form -->
+    <?php if ($userRole === 'Client') { ?>
+        <div id="post-project-form" class="card border-0 shadow-sm">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Post a New AI Project</h2>
+                <form method="POST" action="" class="row g-3">
+                    <input type="hidden" name="action" value="create_project">
+
+                    <div class="col-md-6">
+                        <label for="title" class="form-label">Project Title</label>
+                        <input type="text" name="title" id="title" class="form-control" required
+                            placeholder="e.g. Demand Forecasting Pipeline">
+                    </div>
+
+                    <div class="col-md-3">
+                        <label for="budget" class="form-label">Budget ($)</label>
+                        <input type="number" step="0.01" min="1" name="budget" id="budget" class="form-control" required>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label for="deadline" class="form-label">Deadline</label>
+                        <input type="date" name="deadline" id="deadline" class="form-control" required>
+                    </div>
+
+                    <div class="col-12">
+                        <label for="description" class="form-label">Project Description</label>
+                        <textarea name="description" id="description" rows="3" class="form-control" required
+                                placeholder="Describe scope, data readiness, and expected deliverables..."></textarea>
+                    </div>
+
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-primary">Publish Project</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    <?php } ?>
 </div>
 
 <?php
