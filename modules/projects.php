@@ -311,6 +311,43 @@ if ($userRole === 'Freelancer' && $errorMessage === '') {
     }
 }
 
+$proposalsByProject = [];
+if ($userRole === 'Client' && $errorMessage === '') {
+    $cPropStmt = mysqli_prepare($conn, "
+        SELECT
+            pr.proposal_id,
+            pr.project_id,
+            pr.freelancer_id,
+            pr.bid_amount,
+            pr.estimated_days,
+            pr.cover_letter,
+            pr.proposal_status,
+            u.full_name AS freelancer_name,
+            f.headline,
+            fn_FreelancerAvgRating(pr.freelancer_id) AS avg_rating,
+            CASE WHEN pa.assignment_id IS NULL THEN 0 ELSE 1 END AS has_assignment,
+            pa.assignment_id
+        FROM proposals pr
+        INNER JOIN projects p ON pr.project_id = p.project_id
+        INNER JOIN freelancers f ON pr.freelancer_id = f.freelancer_id
+        INNER JOIN users u ON f.freelancer_id = u.user_id
+        LEFT JOIN project_assignments pa ON pa.project_id = p.project_id
+        WHERE p.client_id = ?
+        ORDER BY pr.submitted_at DESC, pr.proposal_id DESC
+    ");
+    if ($cPropStmt) {
+        mysqli_stmt_bind_param($cPropStmt, "i", $userId);
+        mysqli_stmt_execute($cPropStmt);
+        $cPropRes = mysqli_stmt_get_result($cPropStmt);
+        if ($cPropRes) {
+            while ($row = mysqli_fetch_assoc($cPropRes)) {
+                $proposalsByProject[(int) $row['project_id']][] = $row;
+            }
+            mysqli_free_result($cPropRes);
+        }
+        mysqli_stmt_close($cPropStmt);
+    }
+}
 ?>
 
 <div class="container py-4">
@@ -453,6 +490,49 @@ if ($userRole === 'Freelancer' && $errorMessage === '') {
                                 </div>
                             <?php } ?>
 
+                            <?php if ($userRole === 'Client' && $ownerId === $userId) { ?>
+                                <?php $projProposals = $proposalsByProject[$pid] ?? []; ?>
+                                <div class="mt-3 pt-3 border-top">
+                                    <div class="small fw-semibold mb-2">
+                                        Proposals (<?php echo count($projProposals); ?>)
+                                    </div>
+
+                                    <?php if (empty($projProposals)) { ?>
+                                        <div class="text-muted small">No proposals received yet.</div>
+                                    <?php } else { ?>
+                                        <?php foreach ($projProposals as $prop) { ?>
+                                            <?php
+                                            $propId = (int) $prop['proposal_id'];
+                                            $propStatus = (string) $prop['proposal_status'];
+                                            $freeName = htmlspecialchars((string) $prop['freelancer_name'], ENT_QUOTES, 'UTF-8');
+                                            $headline = htmlspecialchars((string) ($prop['headline'] ?? ''), ENT_QUOTES, 'UTF-8');
+                                            $rating = number_format((float) ($prop['avg_rating'] ?? 0), 2);
+                                            $bid = number_format((float) $prop['bid_amount'], 2);
+                                            $days = (int) $prop['estimated_days'];
+                                            $letter = htmlspecialchars((string) $prop['cover_letter'], ENT_QUOTES, 'UTF-8');
+                                            ?>
+                                            <div class="border rounded p-2 mb-2 bg-light">
+                                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                                    <div>
+                                                        <strong class="small"><?php echo $freeName; ?></strong>
+                                                        <span class="text-muted small">(&#9733; <?php echo $rating; ?>)</span>
+                                                        <span class="badge bg-secondary ms-1"><?php echo htmlspecialchars($propStatus, ENT_QUOTES, 'UTF-8'); ?></span>
+                                                        <?php if ($headline !== '') { ?>
+                                                            <div class="text-muted small"><?php echo $headline; ?></div>
+                                                        <?php } ?>
+                                                    </div>
+                                                    <div class="small fw-semibold text-end">
+                                                        $<?php echo $bid; ?><br>
+                                                        <span class="text-muted fw-normal"><?php echo $days; ?>d</span>
+                                                    </div>
+                                                </div>
+                                                <p class="small text-muted mb-2 mt-1"><?php echo $letter; ?></p>
+
+                                            </div>
+                                        <?php } ?>
+                                    <?php } ?>
+                                </div>
+                            <?php } ?>
                         </div>
                     </div>
                 </div>
