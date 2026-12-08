@@ -4,6 +4,8 @@ include "../config/db.php";
 include "../includes/header.php";
 
 global $conn;
+global $isLoggedIn;
+global $currentRole;
 
 $error = "";
 
