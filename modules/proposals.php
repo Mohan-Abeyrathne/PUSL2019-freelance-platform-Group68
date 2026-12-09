@@ -123,6 +123,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isReadOnlyOversight) {
             }
         }
         $activeTab = 'proposals';
+    } elseif ($action === 'complete_assignment' && $userRole === 'Client') {
+        $assignmentId = isset($_POST['assignment_id']) ? (int) $_POST['assignment_id'] : 0;
+        if ($assignmentId > 0) {
+            $cStmt = mysqli_prepare($conn, "
+                SELECT pa.assignment_id, pa.project_id, pa.assignment_status, p.client_id
+                FROM project_assignments pa
+                INNER JOIN projects p ON pa.project_id = p.project_id
+                WHERE pa.assignment_id = ? AND p.client_id = ?
+                LIMIT 1
+            ");
+            if ($cStmt) {
+                mysqli_stmt_bind_param($cStmt, "ii", $assignmentId, $userId);
+                mysqli_stmt_execute($cStmt);
+                $cRes = mysqli_stmt_get_result($cStmt);
+                $aRow = $cRes ? mysqli_fetch_assoc($cRes) : null;
+                mysqli_stmt_close($cStmt);
+
+                if (!$aRow || $aRow['assignment_status'] !== 'Active') {
+                    $errorMessage = 'Only Active assignments belonging to you can be marked Completed.';
+                } else {
+                    $projId = (int) $aRow['project_id'];
+                    $compDate = date('Y-m-d');
+                    $updA = mysqli_prepare($conn, "
+                        UPDATE project_assignments
+                        SET assignment_status = 'Completed', completion_date = ?
+                        WHERE assignment_id = ?
+                    ");
+                    if ($updA) {
+                        mysqli_stmt_bind_param($updA, "si", $compDate, $assignmentId);
+                        mysqli_stmt_execute($updA);
+                        mysqli_stmt_close($updA);
+                    }
+                    $updP = mysqli_prepare($conn, "
+                        UPDATE projects
+                        SET project_status = 'Completed'
+                        WHERE project_id = ?
+                    ");
+                    if ($updP) {
+                        mysqli_stmt_bind_param($updP, "i", $projId);
+                        mysqli_stmt_execute($updP);
+                        mysqli_stmt_close($updP);
+                    }
+                    $successMessage = 'Assignment #' . $assignmentId . ' marked as Completed.';
+                }
+            }
+        }
+        $activeTab = 'assignments';
     }
 }
 
@@ -590,7 +637,96 @@ foreach ($assignments as $asg) {
             </div>
         <?php } ?>
     <?php } else { ?>
-        <div class="alert alert-info">Assignments available: <?php echo count($assignments); ?></div>
+        <?php if (empty($assignments)) { ?>
+            <div class="alert alert-info">No assignments found for your account.</div>
+        <?php } else { ?>
+            <?php
+            $assignmentSections = [
+                'Active'          => ['title' => 'Active Assignments', 'badge' => 'bg-primary'],
+                'CompletedUnpaid' => ['title' => 'Completed — Unpaid', 'badge' => 'bg-warning text-dark'],
+                'Paid'            => ['title' => 'Paid Assignments', 'badge' => 'bg-success'],
+            ];
+            ?>
+            <?php foreach ($assignmentSections as $secKey => $secMeta) { ?>
+                <?php $secRows = $assignmentBuckets[$secKey]; ?>
+                <div class="mb-4">
+                    <h2 class="h5 pb-2 mb-3 border-bottom">
+                        <?php echo htmlspecialchars($secMeta['title'], ENT_QUOTES, 'UTF-8'); ?>
+                        <span class="badge <?php echo $secMeta['badge']; ?> ms-1"><?php echo count($secRows); ?></span>
+                    </h2>
+
+                    <?php if (empty($secRows)) { ?>
+                        <p class="text-muted small mb-0">No items in this section.</p>
+                    <?php } else { ?>
+                        <div class="row g-3">
+                            <?php foreach ($secRows as $asg) { ?>
+                                <?php
+                                $asgId = (int) $asg['assignment_id'];
+                                $projId = (int) $asg['project_id'];
+                                $asgStatus = (string) $asg['assignment_status'];
+                                $projTitle = htmlspecialchars((string) ($asg['project_title'] ?? ''), ENT_QUOTES, 'UTF-8');
+                                $agreed = number_format((float) $asg['agreed_amount'], 2);
+                                $assignedDate = htmlspecialchars((string) ($asg['assigned_date'] ?? ''), ENT_QUOTES, 'UTF-8');
+                                $compDate = htmlspecialchars((string) ($asg['completion_date'] ?? ''), ENT_QUOTES, 'UTF-8');
+                                $hasPayment = !empty($asg['payment_id']);
+                                $payAmt = number_format((float) ($asg['payment_amount'] ?? $asg['agreed_amount']), 2);
+                                $feeAmt = number_format((float) ($asg['platform_fee'] ?? 0), 2);
+                                $netAmt = number_format((float) ($asg['net_payout'] ?? 0), 2);
+                                $asgEmail = trim((string) ($asg['counterpart_email'] ?? ''));
+                                $asgSubject = rawurlencode('Project #' . $projId . ': ' . ($asg['project_title'] ?? ''));
+                                $canEmailAssignment = (!$isReadOnlyOversight && $asgStatus !== 'Cancelled' && $asgEmail !== '' && filter_var($asgEmail, FILTER_VALIDATE_EMAIL));
+                                $payStatus = htmlspecialchars((string) ($asg['payment_status'] ?? ($hasPayment ? 'Completed' : 'Unpaid')), ENT_QUOTES, 'UTF-8');
+                                $counterpart = ($userRole === 'Admin' || $userRole === 'Manager')
+                                    ? 'Client: <strong>' . htmlspecialchars((string) ($asg['client_name'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong>'
+                                        . ' &middot; Freelancer: <strong>' . htmlspecialchars((string) ($asg['freelancer_name'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong>'
+                                    : (($userRole === 'Client')
+                                        ? 'Freelancer: <strong>' . htmlspecialchars((string) ($asg['counterpart_name'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong>'
+                                        : 'Client: <strong>' . htmlspecialchars((string) ($asg['counterpart_name'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong>');
+                                ?>
+                                <div class="col-md-6">
+                                    <div class="card border-0 shadow-sm h-100 selectable-card" id="assignment-card-<?php echo $asgId; ?>">
+                                        <div class="card-body d-flex flex-column justify-content-between">
+                                            <div>
+                                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                                    <div>
+                                                        <span class="badge bg-primary"><?php echo htmlspecialchars($asgStatus, ENT_QUOTES, 'UTF-8'); ?></span>
+                                                        <span class="badge <?php echo $hasPayment ? 'bg-success' : 'bg-secondary'; ?> ms-1">Payment: <?php echo $payStatus; ?></span>
+                                                        <span class="badge bg-light text-dark border ms-1"><?php echo $projTitle; ?> #<?php echo $projId; ?></span>
+                                                    </div>
+                                                    <span class="fw-bold text-success">$<?php echo $agreed; ?></span>
+                                                </div>
+                                                <div class="text-muted small mb-2">
+                                                    <?php echo $counterpart; ?>
+                                                    &middot; Assigned: <strong><?php echo $assignedDate; ?></strong>
+                                                    <?php if ($compDate !== '') { ?>
+                                                        &middot; Completed: <strong><?php echo $compDate; ?></strong>
+                                                    <?php } ?>
+                                                </div>
+                                            </div>
+                                            <div class="pt-2 border-top">
+                                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                                    <span class="text-muted small">Assignment #<?php echo $asgId; ?></span>
+                                                    <div class="d-flex align-items-center gap-2">
+                                                        <?php if ($userRole === 'Client' && $asgStatus === 'Active') { ?>
+                                                            <form method="POST" action="?tab=assignments" class="d-inline"
+                                                                onsubmit="return confirm('Mark Assignment #<?php echo $asgId; ?> as Completed?');">
+                                                                <input type="hidden" name="action" value="complete_assignment">
+                                                                <input type="hidden" name="assignment_id" value="<?php echo $asgId; ?>">
+                                                                <button type="submit" class="btn btn-sm btn-success">Mark Completed</button>
+                                                            </form>
+                                                        <?php } ?>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            <?php } ?>
+                        </div>
+                    <?php } ?>
+                </div>
+            <?php } ?>
+        <?php } ?>
     <?php } ?>
 </div>
 
