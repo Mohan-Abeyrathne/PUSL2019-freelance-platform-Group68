@@ -323,3 +323,99 @@ if ($displayRole === "Freelancer") {
 }
 ?>
 
+<?php if ($displayRole === "Freelancer") { ?>
+    <!-- Freelancer Summary Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card glass-card border-0 shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small mb-1">Completed Projects</div>
+                    <div class="h4 fw-bold mb-0"><?php echo (int) $freelancerStats["completed_projects"]; ?></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card glass-card border-0 shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small mb-1">Accepted Proposals</div>
+                    <div class="h4 fw-bold mb-0"><?php echo (int) $freelancerStats["accepted_proposals"]; ?></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card glass-card border-0 shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small mb-1">Total Earnings (Net)</div>
+                    <div class="h4 fw-bold mb-0">$<?php echo number_format((float) $freelancerStats["total_earnings"], 2); ?></div>
+                </div>
+            </div>
+        </div>
+    </div>
+<?php } elseif ($displayRole === "Client") { ?>
+    <!-- Client Summary Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card glass-card border-0 shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small mb-1">Posted Projects</div>
+                    <div class="h4 fw-bold mb-0"><?php echo (int) $clientStats["posted_projects"]; ?></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card glass-card border-0 shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small mb-1">Active Projects</div>
+                    <div class="h4 fw-bold mb-0"><?php echo (int) $clientStats["active_projects"]; ?></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card glass-card border-0 shadow-sm h-100">
+                <div class="card-body p-3">
+                    <div class="text-muted small mb-1">Total Spent</div>
+                    <div class="h4 fw-bold mb-0">$<?php echo number_format((float) $clientStats["total_spent"], 2); ?></div>
+                </div>
+            </div>
+        </div>
+    </div>
+<?php } ?>
+
+<div class="row g-4">
+    <!-- Personal Details -->
+    <div class="col-lg-6">
+        <div class="card glass-card border-0 shadow-sm h-100">
+            <div class="card-header bg-transparent border-bottom py-3">
+                <h2 class="h6 fw-bold mb-0">Personal Details</h2>
+            </div>
+            <div class="card-body p-4">
+                <form method="post" action="">
+                    <input type="hidden" name="action" value="update_profile">
+
+                    <div class="mb-3">
+                        <label for="full_name" class="form-label small fw-semibold">Full Name</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="full_name"
+                            name="full_name"
+                            maxlength="100"
+                            value="<?php echo htmlspecialchars($displayName, ENT_QUOTES, "UTF-8"); ?>"
+                            required
+                        >
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="email" class="form-label small fw-semibold">Email Address</label>
+                        <input
+                            type="email"
+                            class="form-control"
+                            id="email"
+                            name="email"
+                            maxlength="120"
+                            value="<?php echo htmlspecialchars($displayEmail, ENT_QUOTES, "UTF-8"); ?>"
+                            required
+                        >
+                    </div>
+
+
