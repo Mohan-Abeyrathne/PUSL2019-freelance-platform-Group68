@@ -17,7 +17,7 @@ INSERT INTO users (full_name, email, password_hash, phone, role, account_status)
 ('Lanka FinTech Labs', 'hello@lankafintech.lk', '$2y$10$demo_hash_11', '+94112000011', 'Client', 'Active'),
 ('Ceylon Retail Group', 'procurement@ceylonretail.lk', '$2y$10$demo_hash_12', '+94112000012', 'Client', 'Active'),
 ('Helix Health Systems', 'ai@helixhealth.org', '$2y$10$demo_hash_13', '+94112000013', 'Client', 'Active'),
-('Nuwan De Silva', 'nuwan.desilva@mail.lk', '$2y$10$demo_hash_14', '+94711000014', 'Client', 'Active'),
+('Nuwan De Silva', 'nuwan@mail.lk', '123', '+94711000014', 'Client', 'Active'),
 ('Ayesha Farook', 'ayesha.farook@mail.lk', '$2y$10$demo_hash_15', '+94711000015', 'Client', 'Active'),
 ('GreenGrid Energy', 'ops@greengrid.lk', '$2y$10$demo_hash_16', '+94112000016', 'Client', 'Active'),
 ('Horizon Logistics', 'tech@horizonlogistics.lk', '$2y$10$demo_hash_17', '+94112000017', 'Client', 'Active'),
