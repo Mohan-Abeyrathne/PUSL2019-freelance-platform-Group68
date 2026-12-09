@@ -417,5 +417,77 @@ if ($displayRole === "Freelancer") {
                             required
                         >
                     </div>
+                    <div class="mb-3">
+                        <label for="phone" class="form-label small fw-semibold">Phone Number</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="phone"
+                            name="phone"
+                            maxlength="25"
+                            value="<?php echo htmlspecialchars($displayPhone, ENT_QUOTES, "UTF-8"); ?>"
+                            placeholder="Optional"
+                        >
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-sm">Save Profile</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Change Password -->
+    <div class="col-lg-6">
+        <div class="card glass-card border-0 shadow-sm h-100">
+            <div class="card-header bg-transparent border-bottom py-3">
+                <h2 class="h6 fw-bold mb-0">Change Password</h2>
+            </div>
+            <div class="card-body p-4">
+                <form method="post" action="">
+                    <input type="hidden" name="action" value="change_password">
+
+                    <div class="mb-3">
+                        <label for="current_password" class="form-label small fw-semibold">Current Password</label>
+                        <input
+                            type="password"
+                            class="form-control"
+                            id="current_password"
+                            name="current_password"
+                            required
+                        >
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="new_password" class="form-label small fw-semibold">New Password</label>
+                        <input
+                            type="password"
+                            class="form-control"
+                            id="new_password"
+                            name="new_password"
+                            minlength="6"
+                            required
+                        >
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="confirm_password" class="form-label small fw-semibold">Confirm New Password</label>
+                        <input
+                            type="password"
+                            class="form-control"
+                            id="confirm_password"
+                            name="confirm_password"
+                            minlength="6"
+                            required
+                        >
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-sm">Update Password</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<?php include "../includes/footer.php"; ?>
 
 
