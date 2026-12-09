@@ -170,6 +170,62 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isReadOnlyOversight) {
             }
         }
         $activeTab = 'assignments';
+    } elseif ($action === 'record_payment' && $userRole === 'Client') {
+        $assignmentId = isset($_POST['assignment_id']) ? (int) $_POST['assignment_id'] : 0;
+        $amountVal = isset($_POST['amount']) ? (float) $_POST['amount'] : 0.0;
+        $paymentMethod = isset($_POST['payment_method']) ? trim((string) $_POST['payment_method']) : 'Bank Transfer';
+
+        $allowedMethods = ['Bank Transfer', 'Card', 'Escrow', 'Wallet'];
+        if (!in_array($paymentMethod, $allowedMethods, true)) {
+            $paymentMethod = 'Bank Transfer';
+        }
+
+        if ($assignmentId <= 0 || $amountVal <= 0) {
+            $errorMessage = 'Please provide a valid payment amount.';
+        } else {
+            $payCheck = mysqli_prepare($conn, "
+                SELECT pa.assignment_id, pa.assignment_status, p.client_id, pay.payment_id
+                FROM project_assignments pa
+                INNER JOIN projects p ON pa.project_id = p.project_id
+                LEFT JOIN payments pay ON pay.assignment_id = pa.assignment_id
+                WHERE pa.assignment_id = ? AND p.client_id = ?
+                LIMIT 1
+            ");
+            if ($payCheck) {
+                mysqli_stmt_bind_param($payCheck, "ii", $assignmentId, $userId);
+                mysqli_stmt_execute($payCheck);
+                $pRes = mysqli_stmt_get_result($payCheck);
+                $pRow = $pRes ? mysqli_fetch_assoc($pRes) : null;
+                mysqli_stmt_close($payCheck);
+
+                if (!$pRow) {
+                    $errorMessage = 'Assignment not found or does not belong to you.';
+                } elseif (!empty($pRow['payment_id'])) {
+                    $errorMessage = 'Payment #' . (int) $pRow['payment_id'] . ' has already been recorded for Assignment #' . $assignmentId . '.';
+                } elseif ($pRow['assignment_status'] === 'Cancelled') {
+                    $errorMessage = 'Cannot record payment for a Cancelled assignment.';
+                } else {
+                    // trg_BeforeInsert_Payment calculates platform_fee and payment_date
+                    $roundedAmt = round($amountVal, 2);
+                    $payDate = date('Y-m-d');
+                    $insPay = mysqli_prepare($conn, "
+                        INSERT INTO payments
+                            (assignment_id, amount, platform_fee, payment_method, payment_status, payment_date)
+                        VALUES (?, ?, 0.00, ?, 'Completed', ?)
+                    ");
+                    if ($insPay) {
+                        mysqli_stmt_bind_param($insPay, "idss", $assignmentId, $roundedAmt, $paymentMethod, $payDate);
+                        if (mysqli_stmt_execute($insPay)) {
+                            $successMessage = 'Payment recorded for Assignment #' . $assignmentId . '.';
+                        } else {
+                            $errorMessage = 'Failed to record payment: ' . mysqli_stmt_error($insPay);
+                        }
+                        mysqli_stmt_close($insPay);
+                    }
+                }
+            }
+        }
+        $activeTab = 'assignments';
     }
 }
 
@@ -702,6 +758,12 @@ foreach ($assignments as $asg) {
                                                         &middot; Completed: <strong><?php echo $compDate; ?></strong>
                                                     <?php } ?>
                                                 </div>
+                                                <?php if ($hasPayment) { ?>
+                                                    <div class="border rounded p-2 bg-light small mb-3">
+                                                        <div>Paid: <strong>$<?php echo $payAmt; ?></strong> &middot; Fee: <strong>$<?php echo $feeAmt; ?></strong></div>
+                                                        <div>Net Freelancer Payout: <strong class="text-success">$<?php echo $netAmt; ?></strong></div>
+                                                    </div>
+                                                <?php } ?>
                                             </div>
                                             <div class="pt-2 border-top">
                                                 <div class="d-flex justify-content-between align-items-center mb-2">
@@ -717,6 +779,29 @@ foreach ($assignments as $asg) {
                                                         <?php } ?>
                                                     </div>
                                                 </div>
+                                                <?php if ($userRole === 'Client' && !$hasPayment && $asgStatus !== 'Cancelled') { ?>
+                                                    <form method="POST" action="?tab=assignments" class="row g-2 align-items-end border-top pt-2">
+                                                        <input type="hidden" name="action" value="record_payment">
+                                                        <input type="hidden" name="assignment_id" value="<?php echo $asgId; ?>">
+                                                        <div class="col-5">
+                                                            <label class="form-label small mb-1">Amount ($)</label>
+                                                            <input type="number" step="0.01" min="1" name="amount" class="form-control form-control-sm"
+                                                                value="<?php echo htmlspecialchars((string) $asg['agreed_amount'], ENT_QUOTES, 'UTF-8'); ?>" required>
+                                                        </div>
+                                                        <div class="col-4">
+                                                            <label class="form-label small mb-1">Method</label>
+                                                            <select name="payment_method" class="form-select form-select-sm">
+                                                                <option value="Bank Transfer">Bank Transfer</option>
+                                                                <option value="Card">Card</option>
+                                                                <option value="Escrow">Escrow</option>
+                                                                <option value="Wallet">Wallet</option>
+                                                            </select>
+                                                        </div>
+                                                        <div class="col-3">
+                                                            <button type="submit" class="btn btn-sm btn-primary w-100">Pay</button>
+                                                        </div>
+                                                    </form>
+                                                <?php } ?>
                                             </div>
                                         </div>
                                     </div>
