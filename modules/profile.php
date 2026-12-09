@@ -223,3 +223,103 @@ if ($displayStatus === "Active") {
         </div>
     </div>
 </div>
+
+<?php
+// Role summary cards (Freelancer & Client only)
+$freelancerStats = array(
+    "completed_projects" => 0,
+    "accepted_proposals" => 0,
+    "total_earnings" => 0.00
+);
+
+$clientStats = array(
+    "posted_projects" => 0,
+    "active_projects" => 0,
+    "total_spent" => 0.00
+);
+
+if ($displayRole === "Freelancer") {
+    //Accepted proposals count
+    $accStmt = mysqli_prepare($conn, "SELECT COUNT(*) AS cnt FROM proposals WHERE freelancer_id = ? AND proposal_status = 'Accepted'");
+    if ($accStmt) {
+        mysqli_stmt_bind_param($accStmt, "i", $userId);
+        mysqli_stmt_execute($accStmt);
+        $accRes = mysqli_stmt_get_result($accStmt);
+        if ($accRes && ($row = mysqli_fetch_assoc($accRes))) {
+            $freelancerStats["accepted_proposals"] = (int) ($row["cnt"] ?? 0);
+        }
+        mysqli_stmt_close($accStmt);
+    }
+
+    //Completed assignments/projects count-freelancer
+    $compStmt = mysqli_prepare($conn, "
+        SELECT COUNT(*) AS cnt
+        FROM project_assignments
+        WHERE freelancer_id = ? AND assignment_status = 'Completed'
+    ");
+    if ($compStmt) {
+        mysqli_stmt_bind_param($compStmt, "i", $userId);
+        mysqli_stmt_execute($compStmt);
+        $compRes = mysqli_stmt_get_result($compStmt);
+        if ($compRes && ($row = mysqli_fetch_assoc($compRes))) {
+            $freelancerStats["completed_projects"] = (int) ($row["cnt"] ?? 0);
+        }
+        mysqli_stmt_close($compStmt);
+    }
+
+    //Total net earnings via UDF fn_CalculateNetPayout
+    $earnStmt = mysqli_prepare($conn, "
+        SELECT COALESCE(SUM(fn_CalculateNetPayout(pay.amount, pay.platform_fee)), 0) AS total_net
+        FROM payments pay
+        INNER JOIN project_assignments pa ON pay.assignment_id = pa.assignment_id
+        WHERE pa.freelancer_id = ? AND pay.payment_status = 'Completed'
+    ");
+    if ($earnStmt) {
+        mysqli_stmt_bind_param($earnStmt, "i", $userId);
+        mysqli_stmt_execute($earnStmt);
+        $earnRes = mysqli_stmt_get_result($earnStmt);
+        if ($earnRes && ($row = mysqli_fetch_assoc($earnRes))) {
+            $freelancerStats["total_earnings"] = (float) ($row["total_net"] ?? 0);
+        }
+        mysqli_stmt_close($earnStmt);
+    }
+} elseif ($displayRole === "Client") {
+    // Total posted projects and active projects
+    $projStmt = mysqli_prepare($conn, "
+        SELECT
+            COUNT(*) AS total_posted,
+            COALESCE(SUM(CASE WHEN project_status IN ('Open', 'In Progress') THEN 1 ELSE 0 END), 0) AS total_active
+        FROM projects
+        WHERE client_id = ?
+    ");
+    if ($projStmt) {
+        mysqli_stmt_bind_param($projStmt, "i", $userId);
+        mysqli_stmt_execute($projStmt);
+        $projRes = mysqli_stmt_get_result($projStmt);
+        if ($projRes && ($row = mysqli_fetch_assoc($projRes))) {
+            $clientStats["posted_projects"] = (int) ($row["total_posted"] ?? 0);
+            $clientStats["active_projects"] = (int) ($row["total_active"] ?? 0);
+        }
+        mysqli_stmt_close($projStmt);
+    }
+
+    // Total spent- client
+    $spentStmt = mysqli_prepare($conn, "
+        SELECT COALESCE(SUM(pay.amount), 0) AS total_spent
+        FROM payments pay
+        INNER JOIN project_assignments pa ON pay.assignment_id = pa.assignment_id
+        INNER JOIN projects p ON pa.project_id = p.project_id
+        WHERE p.client_id = ? AND pay.payment_status = 'Completed'
+    ");
+    if ($spentStmt) {
+        mysqli_stmt_bind_param($spentStmt, "i", $userId);
+        mysqli_stmt_execute($spentStmt);
+        $spentRes = mysqli_stmt_get_result($spentStmt);
+        if ($spentRes && ($row = mysqli_fetch_assoc($spentRes))) {
+            $clientStats["total_spent"] = (float) ($row["total_spent"] ?? 0);
+        }
+        mysqli_stmt_close($spentStmt);
+    }
+}
+?>
+
