@@ -5,6 +5,14 @@ Coursework project for **PUSL2019 – Information Management & Retrieval**.
 ## Overview
 Web platform connecting clients and organizations with AI freelancers across Machine Learning, Deep Learning, Natural Language Processing, Computer Vision, Generative AI, and Data Analytics.
 
+## Login email and password
+- Freelancer: nimal@mail.lk 
+- Client: nuwan@mail.lk 
+- Admin: admin@mail.lk 
+- Manager: manager@mail.lk
+  
+- Password for all users : 123
+ 
 ## Tech Stack
 - **Frontend:** HTML5, CSS3, Bootstrap 5
 - **Backend:** PHP (MySQLi / PDO prepared statements)
