@@ -586,6 +586,12 @@ foreach ($assignments as $asg) {
                                             <span class="text-muted small">Proposal #<?php echo $propId; ?></span>
                                             <div class="d-flex align-items-center gap-2">
                                                 <?php if ($userRole === 'Client' && $projStatus === 'Open' && !$hasAssignment) { ?>
+                                                    <button type="button"
+                                                            class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold select-item-word"
+                                                            data-project-id="<?php echo $projId; ?>"
+                                                            data-card-id="proposal-card-<?php echo $propId; ?>">
+                                                        Select
+                                                    </button>
                                                     <form method="POST" action="?tab=proposals" class="d-inline"
                                                         onsubmit="return confirm('Award Project #<?php echo $projId; ?> for $<?php echo $bid; ?>?');">
                                                         <input type="hidden" name="action" value="award_proposal">
@@ -679,6 +685,12 @@ foreach ($assignments as $asg) {
                                                         </div>
                                                         <div class="d-flex justify-content-between align-items-center pt-2 border-top">
                                                             <span class="text-muted small">Proposal #<?php echo $propId; ?></span>
+                                                            <?php if ($isAccepted && !$isReadOnlyOversight && $targetEmail !== '' && filter_var($targetEmail, FILTER_VALIDATE_EMAIL)) { ?>
+                                                                <a href="mailto:<?php echo htmlspecialchars($targetEmail, ENT_QUOTES, 'UTF-8'); ?>?subject=<?php echo $subjectText; ?>"
+                                                                class="btn btn-sm btn-outline-primary">
+                                                                    Email
+                                                                </a>
+                                                            <?php } ?>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -769,6 +781,20 @@ foreach ($assignments as $asg) {
                                                 <div class="d-flex justify-content-between align-items-center mb-2">
                                                     <span class="text-muted small">Assignment #<?php echo $asgId; ?></span>
                                                     <div class="d-flex align-items-center gap-2">
+                                                        <?php if (!$isReadOnlyOversight) { ?>
+                                                            <button type="button"
+                                                                    class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold select-item-word"
+                                                                    data-project-id="<?php echo $projId; ?>"
+                                                                    data-card-id="assignment-card-<?php echo $asgId; ?>">
+                                                                Select
+                                                            </button>
+                                                        <?php } ?>
+                                                        <?php if ($canEmailAssignment) { ?>
+                                                            <a href="mailto:<?php echo htmlspecialchars($asgEmail, ENT_QUOTES, 'UTF-8'); ?>?subject=<?php echo $asgSubject; ?>"
+                                                            class="btn btn-sm btn-outline-primary">
+                                                                Email
+                                                            </a>
+                                                        <?php } ?>
                                                         <?php if ($userRole === 'Client' && $asgStatus === 'Active') { ?>
                                                             <form method="POST" action="?tab=assignments" class="d-inline"
                                                                 onsubmit="return confirm('Mark Assignment #<?php echo $asgId; ?> as Completed?');">
@@ -815,6 +841,24 @@ foreach ($assignments as $asg) {
     <?php } ?>
 </div>
 
+<script>
+document.querySelectorAll('.select-item-word').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+        var projId = btn.getAttribute('data-project-id');
+        var cardId = btn.getAttribute('data-card-id');
+        var groupContainer = btn.closest('.mb-4, .accordion-body');
+        if (groupContainer) {
+            groupContainer.querySelectorAll('.selectable-card').forEach(function (card) {
+                card.classList.remove('border', 'border-primary', 'border-2');
+            });
+        }
+        var chosen = document.getElementById(cardId);
+        if (chosen) {
+            chosen.classList.add('border', 'border-primary', 'border-2');
+        }
+    });
+});
+</script>
 
 <?php
 if (file_exists(__DIR__ . "/includes/footer.php")) {
