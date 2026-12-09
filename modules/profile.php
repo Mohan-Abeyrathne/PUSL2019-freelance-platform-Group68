@@ -110,3 +110,116 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     } elseif ($action === "change_password") {
         $message = "";
         $error = "";
+
+        $currentPassword = (string) ($_POST["current_password"] ?? "");
+        $newPassword = (string) ($_POST["new_password"] ?? "");
+        $confirmPassword = (string) ($_POST["confirm_password"] ?? "");
+        $storedHash = (string) ($user["password_hash"] ?? "");
+
+        if ($currentPassword === "" || $newPassword === "" || $confirmPassword === "") {
+            $error = "Please fill in current password, new password, and confirm password.";
+        } elseif ($storedHash === "" || !password_verify($currentPassword, $storedHash)) {
+            $error = "Current password is incorrect.";
+        } elseif (strlen($newPassword) < 6) {
+            $error = "New password must be at least 6 characters long.";
+        } elseif ($newPassword !== $confirmPassword) {
+            $error = "New password and confirm password do not match.";
+        } else {
+            $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
+            $pwStmt = mysqli_prepare($conn, "UPDATE users SET password_hash = ? WHERE user_id = ?");
+            if ($pwStmt) {
+                mysqli_stmt_bind_param($pwStmt, "si", $newHash, $userId);
+                if (mysqli_stmt_execute($pwStmt) && mysqli_stmt_affected_rows($pwStmt) > 0) {
+                    $message = "Password updated successfully.";
+                } else {
+                    $error = "Could not update password.";
+                }
+                mysqli_stmt_close($pwStmt);
+            } else {
+                $error = "Failed to prepare password update query.";
+            }
+        }
+    }
+
+    // latest user row after attempt
+    $reloadStmt = mysqli_prepare($conn, "SELECT user_id, full_name, email, password_hash, phone, role, account_status, created_at FROM users WHERE user_id = ? LIMIT 1");
+    if ($reloadStmt) {
+        mysqli_stmt_bind_param($reloadStmt, "i", $userId);
+        mysqli_stmt_execute($reloadStmt);
+        $reloadRes = mysqli_stmt_get_result($reloadStmt);
+        if ($reloadRes && ($refreshed = mysqli_fetch_assoc($reloadRes))) {
+            $user = $refreshed;
+        }
+        mysqli_stmt_close($reloadStmt);
+    }
+}
+
+$displayName = (string) ($user["full_name"] ?? "");
+$displayEmail = (string) ($user["email"] ?? "");
+$displayPhone = (string) ($user["phone"] ?? "");
+$displayRole = (string) ($user["role"] ?? "");
+$displayStatus = (string) ($user["account_status"] ?? "");
+$displayCreatedAt = (string) ($user["created_at"] ?? "");
+
+$statusBadgeClass = "bg-secondary";
+if ($displayStatus === "Active") {
+    $statusBadgeClass = "bg-success";
+} elseif ($displayStatus === "Suspended") {
+    $statusBadgeClass = "bg-danger";
+} elseif ($displayStatus === "Inactive") {
+    $statusBadgeClass = "bg-warning text-dark";
+}
+?>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">My Profile</h1>
+        <p class="text-muted mb-0">View and update your personal account details and password.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <?php if ($displayRole === "Freelancer") { ?>
+            <a href="<?php echo htmlspecialchars($basePath, ENT_QUOTES, "UTF-8"); ?>modules/freelancer_profile.php" class="btn btn-outline-primary btn-sm">
+                Freelancer Workspace
+            </a>
+        <?php } ?>
+        <a href="<?php echo htmlspecialchars($basePath, ENT_QUOTES, "UTF-8"); ?>index.php" class="btn btn-outline-secondary btn-sm">
+            Back to Overview
+        </a>
+    </div>
+</div>
+
+<?php if ($message !== "") { ?>
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <?php echo htmlspecialchars($message, ENT_QUOTES, "UTF-8"); ?>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+<?php } ?>
+
+<?php if ($error !== "") { ?>
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <?php echo htmlspecialchars($error, ENT_QUOTES, "UTF-8"); ?>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+<?php } ?>
+
+<!-- Account Overview Card -->
+<div class="card glass-card border-0 shadow-sm mb-4">
+    <div class="card-body p-4">
+        <div class="row align-items-center g-3">
+            <div class="col-md-7">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <h2 class="h4 fw-bold mb-0"><?php echo htmlspecialchars($displayName, ENT_QUOTES, "UTF-8"); ?></h2>
+                    
+                    <span class="badge <?php echo htmlspecialchars($statusBadgeClass, ENT_QUOTES, "UTF-8"); ?>">
+                        <?php echo htmlspecialchars($displayStatus, ENT_QUOTES, "UTF-8"); ?>
+                    </span>
+                </div>
+                <div class="text-muted small"><?php echo htmlspecialchars($displayEmail, ENT_QUOTES, "UTF-8"); ?></div>
+            </div>
+            <div class="col-md-5 text-md-end small text-muted">
+                <span class="badge bg-primary"><?php echo htmlspecialchars($displayRole, ENT_QUOTES, "UTF-8"); ?></span>
+                <div>Phone: <strong class="text-dark"><?php echo $displayPhone !== "" ? htmlspecialchars($displayPhone, ENT_QUOTES, "UTF-8") : "Not set"; ?></strong></div>
+            </div>
+        </div>
+    </div>
+</div>
