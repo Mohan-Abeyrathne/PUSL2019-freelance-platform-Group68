@@ -66,7 +66,7 @@ if ($topFreeRes && mysqli_num_rows($topFreeRes) > 0) {
         $skillList = array();
         $skRes = mysqli_query($conn, "SELECT s.skill_name
                                         FROM freelancer_skills fs
-                                        JOIN skills s ON fs.skill_id = s.skill_id
+                                        JOIN ai_skills s ON fs.skill_id = s.skill_id
                                         WHERE fs.freelancer_id = $fid
                                         LIMIT 3");
         if ($skRes) {
