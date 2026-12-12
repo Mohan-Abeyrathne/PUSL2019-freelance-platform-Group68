@@ -480,7 +480,7 @@ if (isset($_GET["role_filter"])) {
                             $conn,
                             "SELECT 1 FROM project_assignments pa
                             LEFT JOIN freelancers f ON pa.freelancer_id = f.freelancer_id
-                            WHERE pa.freelancer_id = $uidCheck OR f.user_id = $uidCheck
+                            WHERE pa.freelancer_id = $uidCheck
                             LIMIT 1"
                         );
                         if ($chkAssign && mysqli_num_rows($chkAssign) > 0) {
@@ -492,7 +492,7 @@ if (isset($_GET["role_filter"])) {
                                 $conn,
                                 "SELECT 1 FROM projects p
                                 LEFT JOIN clients c ON p.client_id = c.client_id
-                                WHERE p.client_id = $uidCheck OR c.user_id = $uidCheck
+                                WHERE p.client_id = $uidCheck
                                 LIMIT 1"
                             );
                             if ($chkProj && mysqli_num_rows($chkProj) > 0) {
